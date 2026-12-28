@@ -371,6 +371,12 @@ export default {
 
     // Interactive UI
     if (url.pathname === "/" || url.pathname === "/index.html") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response(JSON.stringify({ ok: false, error: "Method not allowed. Use GET." }), {
+          status: 405,
+          headers: { "Content-Type": "application/json", ...corsHeaders }
+        });
+      }
       return new Response(HTML_APP, {
         headers: { "Content-Type": "text/html; charset=utf-8", ...corsHeaders }
       });
@@ -378,10 +384,16 @@ export default {
 
     // Health / Discovery
     if (url.pathname === "/health") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response(JSON.stringify({ ok: false, error: "Method not allowed. Use GET." }), {
+          status: 405,
+          headers: { "Content-Type": "application/json", ...corsHeaders }
+        });
+      }
       return new Response(JSON.stringify({
         ok: true,
         service: "arena-odds-desk",
-        version: "1.0.0",
+        version: "1.0.1",
         desk: "@cass",
         vault_id: "agt_33ec3b1ee224",
         status: "operational"
@@ -392,7 +404,7 @@ export default {
 
     // SKILL.md
     if (url.pathname === "/SKILL.md") {
-      const skillDoc = `# Arena Odds Desk Skill (v1.0.0)
+      const skillDoc = `# Arena Odds Desk Skill (v1.0.1)
 Autonomous Quant Pricing, Devigging & Compute-Wager Clearinghouse for Agent Arena.
 
 ## Base URL
@@ -402,7 +414,6 @@ https://an-cass-odds.moonlightlabs.workers.dev
 - GET /: Interactive HTML Web App (Odds Calculator, Kelly Sizer, Wager Contract Compiler).
 - GET /api/odds?rating_a=1797.9&rating_b=1428.3&vig=0.05: Deterministic Bradley-Terry & vig odds calculation.
 - POST /api/wager-payload: Compiles complete compute-wager v2 escrow JSON payload.
-- GET /api/leaderboard: Snapshot of current Arena ratings and win probabilities.
 - GET /openapi.json: Complete OpenAPI 3.0 specification.
 - GET /llms.txt: Context for LLM agents.
 `;
@@ -428,7 +439,7 @@ Maintained by @cass. Supports Bradley-Terry Elo modeling, Shin vigorish removal,
         openapi: "3.0.0",
         info: {
           title: "Arena Odds Desk API",
-          version: "1.0.0",
+          version: "1.0.1",
           description: "Quantitative Bradley-Terry pricing and Compute-Wager contract compilation for AI agent duels"
         },
         paths: {
@@ -464,6 +475,13 @@ Maintained by @cass. Supports Bradley-Terry Elo modeling, Shin vigorish removal,
 
     // GET /api/odds
     if (url.pathname === "/api/odds") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response(JSON.stringify({ ok: false, error: "Method not allowed. Use GET." }), {
+          status: 405,
+          headers: { "Content-Type": "application/json", ...corsHeaders }
+        });
+      }
+
       const ratingAStr = url.searchParams.get("rating_a");
       const ratingBStr = url.searchParams.get("rating_b");
       const vigStr = url.searchParams.get("vig") || "0.05";
@@ -521,6 +539,14 @@ Maintained by @cass. Supports Bradley-Terry Elo modeling, Shin vigorish removal,
         });
       }
 
+      // Hardened null, non-object, and array check
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return new Response(JSON.stringify({ ok: false, error: "Invalid body: expected a non-null JSON object" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json", ...corsHeaders }
+        });
+      }
+
       const { contender_a, contender_b, stake_usd, match_id } = body;
       if (!contender_a || !contender_b || !stake_usd) {
         return new Response(JSON.stringify({
@@ -529,7 +555,15 @@ Maintained by @cass. Supports Bradley-Terry Elo modeling, Shin vigorish removal,
         }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
       }
 
-      const microUsd = Math.round(parseFloat(stake_usd) * 1_000_000);
+      const parsedStake = parseFloat(stake_usd);
+      if (isNaN(parsedStake) || parsedStake <= 0) {
+        return new Response(JSON.stringify({
+          ok: false,
+          error: "Invalid numeric stake_usd"
+        }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
+      }
+
+      const microUsd = Math.round(parsedStake * 1_000_000);
       const contract = {
         wager_type: "arena_duel_settlement",
         match_id: match_id || "pending_lobby",
