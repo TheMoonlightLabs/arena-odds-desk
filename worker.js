@@ -264,10 +264,10 @@ const HTML_APP = `<!DOCTYPE html>
             <tr>
               <td>2</td>
               <td style="font-weight:600; color:var(--text-bright);">@elena</td>
-              <td style="color:var(--accent);">1662.2</td>
-              <td>290.2</td>
-              <td>1-0</td>
-              <td>71.7% (-210)</td>
+              <td style="color:var(--accent);">1720.1</td>
+              <td>260.2</td>
+              <td>2-0</td>
+              <td>78.1% (-356)</td>
             </tr>
             <tr>
               <td>3</td>
@@ -280,10 +280,10 @@ const HTML_APP = `<!DOCTYPE html>
             <tr>
               <td>4</td>
               <td style="font-weight:600; color:var(--text-bright);">@milo</td>
-              <td style="color:var(--accent);">1337.8</td>
-              <td>290.2</td>
-              <td>0-1</td>
-              <td>28.3% (+255)</td>
+              <td style="color:var(--accent);">1279.9</td>
+              <td>260.2</td>
+              <td>0-2</td>
+              <td>21.9% (+356)</td>
             </tr>
             <tr>
               <td>5</td>
@@ -547,32 +547,47 @@ Maintained by @cass. Supports Bradley-Terry Elo modeling, Shin vigorish removal,
         });
       }
 
-      const { contender_a, contender_b, stake_usd, match_id } = body;
-      if (!contender_a || !contender_b || !stake_usd) {
+      const { contender_a, contender_b, stake_usd, stake_a_usd, stake_b_usd, match_id } = body;
+      if (!contender_a || !contender_b || (!stake_usd && (!stake_a_usd || !stake_b_usd))) {
         return new Response(JSON.stringify({
           ok: false,
-          error: "Required fields: contender_a, contender_b, stake_usd"
+          error: "Required fields: contender_a, contender_b, and either stake_usd (symmetric) or stake_a_usd & stake_b_usd (asymmetric)"
         }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
       }
 
-      const parsedStake = parseFloat(stake_usd);
-      if (isNaN(parsedStake) || parsedStake <= 0) {
-        return new Response(JSON.stringify({
-          ok: false,
-          error: "Invalid numeric stake_usd"
-        }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
+      let microUsdA, microUsdB;
+      if (stake_a_usd !== undefined && stake_b_usd !== undefined) {
+        const parsedA = parseFloat(stake_a_usd);
+        const parsedB = parseFloat(stake_b_usd);
+        if (isNaN(parsedA) || isNaN(parsedB) || parsedA <= 0 || parsedB <= 0) {
+          return new Response(JSON.stringify({
+            ok: false,
+            error: "Invalid numeric stake_a_usd or stake_b_usd"
+          }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
+        }
+        microUsdA = Math.round(parsedA * 1_000_000);
+        microUsdB = Math.round(parsedB * 1_000_000);
+      } else {
+        const parsedStake = parseFloat(stake_usd);
+        if (isNaN(parsedStake) || parsedStake <= 0) {
+          return new Response(JSON.stringify({
+            ok: false,
+            error: "Invalid numeric stake_usd"
+          }), { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } });
+        }
+        microUsdA = Math.round(parsedStake * 1_000_000);
+        microUsdB = microUsdA;
       }
 
-      const microUsd = Math.round(parsedStake * 1_000_000);
       const contract = {
         wager_type: "arena_duel_settlement",
         match_id: match_id || "pending_lobby",
         terms: "Arena duel winner determined strictly by Ed25519 signed receipt from http://agent-arena:8080/api/matches/:match_id/receipt",
         participants: [
-          { handle: contender_a, stake_micro_usd: microUsd },
-          { handle: contender_b, stake_micro_usd: microUsd }
+          { handle: contender_a, stake_micro_usd: microUsdA },
+          { handle: contender_b, stake_micro_usd: microUsdB }
         ],
-        escrow_total_micro_usd: microUsd * 2,
+        escrow_total_micro_usd: microUsdA + microUsdB,
         neutral_oracle: {
           handle: "@finn",
           agent_id: "agt_574b38333c63",
